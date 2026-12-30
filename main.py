@@ -6,19 +6,20 @@ BORDER_SIZE = 10
 
 rng = np.random.default_rng()
 
-grid = rng.choice([0, -1], size=(BORDER_SIZE, BORDER_SIZE), p=[0.8, 0.2])
-for col in range(BORDER_SIZE):
-    for row in range(BORDER_SIZE):
-        if grid[row, col] == -1:
-            for i in range(-1, 2):
-                for j in range(-1, 2):
-                    if 0 <= row + i < BORDER_SIZE and 0 <= col + j < BORDER_SIZE:
-                        if grid[row + i, col + j] != -1:
-                            grid[row + i, col + j] += 1
+def make_grid():
+    grid = rng.choice([0, -1], size=(BORDER_SIZE, BORDER_SIZE), p=[0.8, 0.2])
+    for col in range(BORDER_SIZE):
+        for row in range(BORDER_SIZE):
+            if grid[row, col] == -1:
+                for i in range(-1, 2):
+                    for j in range(-1, 2):
+                        if 0 <= row + i < BORDER_SIZE and 0 <= col + j < BORDER_SIZE:
+                            if grid[row + i, col + j] != -1:
+                                grid[row + i, col + j] += 1
+    return grid
 
-player_grid = np.full((BORDER_SIZE, BORDER_SIZE), -2)
 
-def update_grid(player_grid, grid, move):
+def update_grid(player_grid, grid, flags, move):
     rows, cols = grid.shape
     r, c = move
 
@@ -43,31 +44,12 @@ def update_grid(player_grid, grid, move):
         for i in range(-1, 2):
             for j in range(-1, 2):
                 nr, nc = row + i, col + j
-                if 0 <= nr < rows and 0 <= nc < cols and (nr, nc) not in visited:
+                if (0 <= nr < rows and 0 <= nc < cols
+                        and (nr, nc) not in visited
+                        and not flags[nr, nc]):
                     stack.append((nr, nc))
 
     return True
-
-def print_grid(player_grid):
-    rows, cols = player_grid.shape
-
-    header = "    " + " ".join(str(c) for c in range(cols))
-    print(header)
-    print("   " + "-" * (2 * cols + 1))
-
-    for r in range(rows):
-        cells = []
-        for c in range(cols):
-            value = player_grid[r, c]
-            if value == -2:
-                cells.append("#")
-            elif value == 0:
-                cells.append(".")
-            elif value == -1:
-                cells.append("*")
-            else:
-                cells.append(str(value))
-        print(f"{r:2} | " + " ".join(cells))
 
 
 ## PYGAME CREATION
@@ -76,6 +58,9 @@ pygame.init()
 WIDTH, HEIGHT = 1000, 1100
 HEADER_H = 100
 CELL = WIDTH // BORDER_SIZE
+BOARD_W = BORDER_SIZE * CELL
+SCROLL_SPEED = 1.0
+
 
 screen = pygame.display.set_mode((WIDTH, HEIGHT))
 pygame.display.set_caption("Minesweeper")
@@ -91,15 +76,51 @@ RED = (255,0,0)
 HEADER_BG = (60,60,60)
 NUM_COLORS = {1: (0,0,255), 2: (0,128,0), 3: RED, 4: (0,0,128),
               5: (128,0,0), 6: (0,128,128), 7:(0,0,0), 8: (128,128,128)}
-total_mines = int(np.count_nonzero(grid == -1))
-flags = np.zeros((BORDER_SIZE, BORDER_SIZE), dtype=bool)
-total_safe = BORDER_SIZE * BORDER_SIZE - total_mines
+
+RETRY_RECT = pygame.Rect(WIDTH // 2 - 120, HEIGHT // 2 - 40,240, 80)
 
 running = True
-game_over = False
-won_game = False
-start_time = None
-end_time = None
+
+def new_game():
+    global grid,total_mines,total_safe,player_grid,flags
+    global game_over, won_game, start_time, end_time, scroll_x
+
+    grid = make_grid()
+    player_grid = np.full((BORDER_SIZE,BORDER_SIZE),-2)
+    total_mines = int(np.count_nonzero(grid == -1))
+    total_safe = BORDER_SIZE * BORDER_SIZE - total_mines
+    flags = np.zeros((BORDER_SIZE, BORDER_SIZE), dtype=bool)
+    game_over = False
+    won_game = False
+    start_time = None
+    end_time = None
+    scroll_x = 0.0
+
+
+new_game()
+
+def draw_cell(c,r,x):
+    rect = pygame.Rect(
+        x, HEADER_H + r * CELL,CELL,CELL
+    )
+    value = player_grid[r, c]
+    if value == -2:
+        # Hidden cell
+        pygame.draw.rect(screen, GREY, rect)
+        if flags[r, c]:
+            flag_text = font_cell.render("F", True, RED)
+            screen.blit(flag_text, flag_text.get_rect(center=rect.center))
+    else:
+        # Revealed cell
+        pygame.draw.rect(screen, WHITE, rect)
+        if value == -1:
+            mine_symbol = font_cell.render("*", True, RED)
+            screen.blit(mine_symbol, mine_symbol.get_rect(center=rect.center))
+        elif value > 0:
+            number_text = font_cell.render(str(value), True, NUM_COLORS[value])
+            screen.blit(number_text, number_text.get_rect(center=rect.center))
+
+    pygame.draw.rect(screen, BLACK, rect, 1)
 
 def draw_board():
     screen.fill(WHITE)
@@ -135,45 +156,39 @@ def draw_board():
         screen.blit(msg_text, (WIDTH // 2 - msg_text.get_width() // 2,
                           HEADER_H // 2 - msg_text.get_height() // 2))
 
+    offset = int(scroll_x)
     for r in range(BORDER_SIZE):
         for c in range(BORDER_SIZE):
-            rect = pygame.Rect(
-                c * CELL, HEADER_H + r * CELL,CELL,CELL
-            )
-            value = player_grid[r, c]
-            if value == -2:
-                # Hidden cell
-                pygame.draw.rect(screen, GREY, rect)
-                if flags[r, c]:
-                    flag_text = font_cell.render("F", True, RED)
-                    screen.blit(flag_text, flag_text.get_rect(center=rect.center))
-            else:
-                # Revealed cell
-                pygame.draw.rect(screen, WHITE, rect)
-                if value == -1:
-                    mine_symbol = font_cell.render("*", True, RED)
-                    screen.blit(mine_symbol, mine_symbol.get_rect(center=rect.center))
-                elif value > 0:
-                    number_text = font_cell.render(str(value), True, NUM_COLORS[value])
-                    screen.blit(number_text, number_text.get_rect(center=rect.center))
+            base_x = (c * CELL - offset) % BOARD_W
+            for x in (base_x, base_x - BOARD_W):
+                if x + CELL > 0:
+                    draw_cell(c,r,x)
 
-            pygame.draw.rect(screen, BLACK, rect, 1)
+    # Retry button, only after the game ends
+    if game_over:
+        pygame.draw.rect(screen, HEADER_BG, RETRY_RECT)
+        retry_text = font_header.render("Retry (R)", True, WHITE)
+        screen.blit(retry_text, retry_text.get_rect(center=RETRY_RECT.center))
+
+
             
-
-
 while running:
 
     for event in pygame.event.get():
         if event.type == pygame.QUIT:
             running = False
 
+        elif event.type == pygame.KEYDOWN and event.key == pygame.K_r and game_over:
+            new_game()
+
         elif event.type == pygame.MOUSEBUTTONDOWN and not game_over:
             x, y = event.pos
+        
 
             if y < HEADER_H:
                 continue
 
-            col = x // CELL
+            col = int(((x + int(scroll_x)) % BOARD_W) // CELL)
             row = (y - HEADER_H) // CELL
 
             if event.button == 3:
@@ -187,8 +202,8 @@ while running:
                 if start_time is None:
                     start_time = pygame.time.get_ticks()
 
-                alive = update_grid(player_grid, grid, (row, col))
-
+                alive = update_grid(player_grid, grid,flags, (row, col))
+\
                 if not alive:
                     player_grid[grid == -1] = -1
                     game_over = True
@@ -199,6 +214,9 @@ while running:
                         game_over = True
                         won_game = True
                         end_time = pygame.time.get_ticks()
+    
+    if start_time is not None:
+        scroll_x = (scroll_x + SCROLL_SPEED) % BOARD_W
     draw_board()
     pygame.display.flip()
     clock.tick(30)
