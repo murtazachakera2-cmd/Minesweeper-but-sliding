@@ -5,17 +5,32 @@ BORDER_SIZE = 10
 
 
 rng = np.random.default_rng()
+def neighbors(r,c):
+    for i in (-1,0,1):
+         nr = r + i
+         if not 0 <= nr < BORDER_SIZE:
+              continue
+         for j in (-1,0,1):
+              if i == 0 and j == 0:
+                   continue
+              yield (r + i) % BORDER_SIZE, (c + j) % BORDER_SIZE
 
-def make_grid():
-    grid = rng.choice([0, -1], size=(BORDER_SIZE, BORDER_SIZE), p=[0.8, 0.2])
-    for col in range(BORDER_SIZE):
-        for row in range(BORDER_SIZE):
-            if grid[row, col] == -1:
-                for i in range(-1, 2):
-                    for j in range(-1, 2):
-                        if 0 <= row + i < BORDER_SIZE and 0 <= col + j < BORDER_SIZE:
-                            if grid[row + i, col + j] != -1:
-                                grid[row + i, col + j] += 1
+def make_grid(safe_r, safe_c):
+    mines = rng.random((BORDER_SIZE, BORDER_SIZE)) < 0.2
+    for i in (-1, 0, 1):
+         nr = safe_r + i
+         if not 0 <= nr < BORDER_SIZE:
+            continue
+         for j in (-1, 0, 1):
+            mines[(safe_r + i) % BORDER_SIZE, (safe_c + j) % BORDER_SIZE] = False
+    grid = np.where(mines, -1, 0)
+
+    for r in range(BORDER_SIZE):
+        for c in range(BORDER_SIZE):
+            if grid[r, c] == -1:
+                for nr, nc in neighbors(r, c):
+                    if grid[nr, nc] != -1:
+                        grid[nr, nc] += 1
     return grid
 
 
@@ -41,13 +56,9 @@ def update_grid(player_grid, grid, flags, move):
         if grid[row, col] != 0:
             continue
 
-        for i in range(-1, 2):
-            for j in range(-1, 2):
-                nr, nc = row + i, col + j
-                if (0 <= nr < rows and 0 <= nc < cols
-                        and (nr, nc) not in visited
-                        and not flags[nr, nc]):
-                    stack.append((nr, nc))
+        for nr, nc in neighbors(row,col):
+             if (nr, nc) not in visited and not flags[nr,nc]:
+                stack.append((nr,nc))
 
     return True
 
@@ -85,10 +96,10 @@ def new_game():
     global grid,total_mines,total_safe,player_grid,flags
     global game_over, won_game, start_time, end_time, scroll_x
 
-    grid = make_grid()
+    grid = None
     player_grid = np.full((BORDER_SIZE,BORDER_SIZE),-2)
-    total_mines = int(np.count_nonzero(grid == -1))
-    total_safe = BORDER_SIZE * BORDER_SIZE - total_mines
+    total_mines = 0
+    total_safe = 0
     flags = np.zeros((BORDER_SIZE, BORDER_SIZE), dtype=bool)
     game_over = False
     won_game = False
@@ -130,7 +141,7 @@ def draw_board():
     pygame.draw.line(screen, BLACK, (0,HEADER_H), (WIDTH, HEADER_H), 2)
 
     flag_amt = int(flags.sum())
-    mines_text = font_header.render(f"Mines: {flag_amt} / {total_mines}", True, WHITE)
+    mines_text = font_header.render(f"Mines: {flag_amt} / {total_mines if grid is not None else "?"}", True, WHITE)
     screen.blit(mines_text, (20,HEADER_H // 2 - mines_text.get_height() // 2))
 
     if start_time is None:
@@ -198,6 +209,11 @@ while running:
             elif event.button == 1:
                 if flags[row, col] or player_grid[row, col] != -2:
                     continue
+
+                if grid is None:
+                     grid = make_grid(row,col)
+                     total_mines = int(np.count_nonzero(grid == -1))
+                     total_safe = BORDER_SIZE * BORDER_SIZE - total_mines
 
                 if start_time is None:
                     start_time = pygame.time.get_ticks()
