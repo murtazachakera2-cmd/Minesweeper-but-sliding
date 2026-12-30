@@ -91,7 +91,7 @@ RED = (255,0,0)
 HEADER_BG = (60,60,60)
 NUM_COLORS = {1: (0,0,255), 2: (0,128,0), 3: RED, 4: (0,0,128),
               5: (128,0,0), 6: (0,128,128), 7:(0,0,0), 8: (128,128,128)}
-total_mines = int(np.count_nonzero(grid== -1))
+total_mines = int(np.count_nonzero(grid == -1))
 flags = np.zeros((BORDER_SIZE, BORDER_SIZE), dtype=bool)
 total_safe = BORDER_SIZE * BORDER_SIZE - total_mines
 
@@ -109,8 +109,8 @@ def draw_board():
     pygame.draw.line(screen, BLACK, (0,HEADER_H), (WIDTH, HEADER_H), 2)
 
     flag_amt = int(flags.sum())
-    mine_text = font_header.render(f"Mines: {flag_amt} / {total_mines}", True, WHITE)
-    screen.blit(mine_text, (20,HEADER_H // 2 - mine_text.get_height() // 2))
+    mines_text = font_header.render(f"Mines: {flag_amt} / {total_mines}", True, WHITE)
+    screen.blit(mines_text, (20,HEADER_H // 2 - mines_text.get_height() // 2))
 
     if start_time is None:
         elapsed_ms = 0
@@ -132,7 +132,7 @@ def draw_board():
             msg = "Game over :("
 
         msg_text = font_header.render(msg, True, WHITE)
-        screen.blit(msg, (WIDTH // 2 - msg.get_width() // 2,
+        screen.blit(msg_text, (WIDTH // 2 - msg_text.get_width() // 2,
                           HEADER_H // 2 - msg_text.get_height() // 2))
 
     for r in range(BORDER_SIZE):
@@ -141,30 +141,31 @@ def draw_board():
                 c * CELL, HEADER_H + r * CELL,CELL,CELL
             )
             value = player_grid[r, c]
-            grid_val = grid[r,c]
-
             if value == -2:
-                pygame.draw.rect(screen, WHITE, rect)
+                # Hidden cell
+                pygame.draw.rect(screen, GREY, rect)
                 if flags[r, c]:
-                    flag_text = font_cell.render("F",True,RED)
+                    flag_text = font_cell.render("F", True, RED)
                     screen.blit(flag_text, flag_text.get_rect(center=rect.center))
-                else:
-                    pygame.draw.rect(screen, GREY, rect)
+            else:
+                # Revealed cell
+                pygame.draw.rect(screen, WHITE, rect)
+                if value == -1:
+                    mine_symbol = font_cell.render("*", True, RED)
+                    screen.blit(mine_symbol, mine_symbol.get_rect(center=rect.center))
+                elif value > 0:
+                    number_text = font_cell.render(str(value), True, NUM_COLORS[value])
+                    screen.blit(number_text, number_text.get_rect(center=rect.center))
 
-                    if value == -1:
-                        mine_text = font_cell.render("F",True,RED)
-                        screen.blit(mine_text, number_text.get_rect(center=rect.get_center))
-                    elif value > 0:
-                        number_text = font_cell.render(str(value), True, NUM_COLORS[grid_val])
-                        screen.blit(number_text, number_text.get_rect(center=rect.get_center))
-        pygame.draw.rect(screen, BLACK, rect, 1)
+            pygame.draw.rect(screen, BLACK, rect, 1)
+            
 
 
 while running:
 
     for event in pygame.event.get():
         if event.type == pygame.QUIT:
-            running = True
+            running = False
 
         elif event.type == pygame.MOUSEBUTTONDOWN and not game_over:
             x, y = event.pos
@@ -179,18 +180,21 @@ while running:
                 if player_grid[row, col] == -2:
                     flags[row, col] = not flags[row, col]
 
-            elif event.button == -1:
-                if flags[row_col] or player_grid[row, col] != -2:
+            elif event.button == 1:
+                if flags[row, col] or player_grid[row, col] != -2:
                     continue
+
+                if start_time is None:
+                    start_time = pygame.time.get_ticks()
 
                 alive = update_grid(player_grid, grid, (row, col))
 
                 if not alive:
                     player_grid[grid == -1] = -1
                     game_over = True
-                    end_time = pygame.get_ticks()
+                    end_time = pygame.time.get_ticks()
                 else:
-                    revealed_safe = np.count_nonzero((player_grid != -2) and (grid !=-1))
+                    revealed_safe = np.count_nonzero((player_grid != -2) & (grid !=-1))
                     if revealed_safe == total_safe:
                         game_over = True
                         won_game = True
