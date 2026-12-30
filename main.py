@@ -1,5 +1,6 @@
 import numpy as np  # type: ignore
 import pygame 
+import asyncio
 
 BORDER_SIZE = 10
 
@@ -13,7 +14,7 @@ def neighbors(r,c):
          for j in (-1,0,1):
               if i == 0 and j == 0:
                    continue
-              yield (r + i) % BORDER_SIZE, (c + j) % BORDER_SIZE
+              yield nr, (c + j) % BORDER_SIZE
 
 def make_grid(safe_r, safe_c):
     mines = rng.random((BORDER_SIZE, BORDER_SIZE)) < 0.2
@@ -22,7 +23,7 @@ def make_grid(safe_r, safe_c):
          if not 0 <= nr < BORDER_SIZE:
             continue
          for j in (-1, 0, 1):
-            mines[(safe_r + i) % BORDER_SIZE, (safe_c + j) % BORDER_SIZE] = False
+            mines[nr, (safe_c + j) % BORDER_SIZE] = False
     grid = np.where(mines, -1, 0)
 
     for r in range(BORDER_SIZE):
@@ -35,7 +36,6 @@ def make_grid(safe_r, safe_c):
 
 
 def update_grid(player_grid, grid, flags, move):
-    rows, cols = grid.shape
     r, c = move
 
     if grid[r, c] == -1:
@@ -182,67 +182,67 @@ def draw_board():
         screen.blit(retry_text, retry_text.get_rect(center=RETRY_RECT.center))
 
 
+async def main(): 
+     global running, grid,total_mines,total_safe,player_grid,flags
+     global game_over, won_game, start_time, end_time, scroll_x
+     while running:
+
+        for event in pygame.event.get():
+            if event.type == pygame.QUIT:
+                running = False
+
+            elif event.type == pygame.KEYDOWN and event.key == pygame.K_r and game_over:
+                new_game()
+
+            elif event.type == pygame.MOUSEBUTTONDOWN and not game_over:
+                x, y = event.pos
             
-while running:
 
-    for event in pygame.event.get():
-        if event.type == pygame.QUIT:
-            running = False
-
-        elif event.type == pygame.KEYDOWN and event.key == pygame.K_r and game_over:
-            new_game()
-
-        elif event.type == pygame.MOUSEBUTTONDOWN and not game_over:
-            x, y = event.pos
-        
-
-            if y < HEADER_H:
-                continue
-
-            col = int(((x + int(scroll_x)) % BOARD_W) // CELL)
-            row = (y - HEADER_H) // CELL
-
-            if event.button == 3:
-                if player_grid[row, col] == -2:
-                    flags[row, col] = not flags[row, col]
-
-            elif event.button == 1:
-                if flags[row, col] or player_grid[row, col] != -2:
+                if y < HEADER_H:
                     continue
 
-                if grid is None:
-                     grid = make_grid(row,col)
-                     total_mines = int(np.count_nonzero(grid == -1))
-                     total_safe = BORDER_SIZE * BORDER_SIZE - total_mines
+                col = int(((x + int(scroll_x)) % BOARD_W) // CELL)
+                row = (y - HEADER_H) // CELL
 
-                if start_time is None:
-                    start_time = pygame.time.get_ticks()
+                if event.button == 3:
+                    if player_grid[row, col] == -2:
+                        flags[row, col] = not flags[row, col]
 
-                alive = update_grid(player_grid, grid,flags, (row, col))
-\
-                if not alive:
-                    player_grid[grid == -1] = -1
-                    game_over = True
-                    end_time = pygame.time.get_ticks()
-                else:
-                    revealed_safe = np.count_nonzero((player_grid != -2) & (grid !=-1))
-                    if revealed_safe == total_safe:
+                elif event.button == 1:
+                    if flags[row, col] or player_grid[row, col] != -2:
+                        continue
+
+                    if grid is None:
+                        grid = make_grid(row,col)
+                        total_mines = int(np.count_nonzero(grid == -1))
+                        total_safe = BORDER_SIZE * BORDER_SIZE - total_mines
+
+                    if start_time is None:
+                        start_time = pygame.time.get_ticks()
+
+                    alive = update_grid(player_grid, grid,flags, (row, col))
+    
+                    if not alive:
+                        player_grid[grid == -1] = -1
                         game_over = True
-                        won_game = True
                         end_time = pygame.time.get_ticks()
-    
-    if start_time is not None:
-        scroll_x = (scroll_x + SCROLL_SPEED) % BOARD_W
-    draw_board()
-    pygame.display.flip()
-    clock.tick(30)
+                    else:
+                        revealed_safe = np.count_nonzero((player_grid != -2) & (grid !=-1))
+                        if revealed_safe == total_safe:
+                            game_over = True
+                            won_game = True
+                            end_time = pygame.time.get_ticks()
+        
+        if start_time is not None:
+            scroll_x = (scroll_x + SCROLL_SPEED) % BOARD_W
 
-    
+        draw_board()
+        pygame.display.flip()
 
+        await asyncio.sleep(0)
+        clock.tick(30)
 
-
-
-pygame.quit()
-
+     pygame.quit()
+asyncio.run(main())
 
 
